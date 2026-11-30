@@ -49,16 +49,32 @@ export const signingStatusEnvelopeRoute = maybeAuthenticatedProcedure
       });
     }
 
+    // Viewers and CC recipients never sign, so they are not counted as expected signers.
+    const signers = envelope.recipients.filter(
+      (recipient) => recipient.role !== RecipientRole.CC && recipient.role !== RecipientRole.VIEWER,
+    );
+
+    const signedCount = signers.filter(
+      (recipient) =>
+        recipient.signingStatus === SigningStatus.SIGNED || recipient.signingStatus === SigningStatus.REJECTED,
+    ).length;
+
+    const recipientCount = signers.length;
+
     // Check if envelope is rejected
     if (envelope.status === DocumentStatus.REJECTED) {
       return {
         status: 'REJECTED',
+        signedCount,
+        recipientCount,
       };
     }
 
     if (envelope.status === DocumentStatus.COMPLETED) {
       return {
         status: 'COMPLETED',
+        signedCount,
+        recipientCount,
       };
     }
 
@@ -71,10 +87,14 @@ export const signingStatusEnvelopeRoute = maybeAuthenticatedProcedure
     if (isComplete) {
       return {
         status: 'PROCESSING',
+        signedCount,
+        recipientCount,
       };
     }
 
     return {
       status: 'PENDING',
+      signedCount,
+      recipientCount,
     };
   });
