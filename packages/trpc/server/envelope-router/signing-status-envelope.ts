@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { countSignedRecipients } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType, RecipientRole, SigningStatus } from '@prisma/client';
 
@@ -49,16 +50,20 @@ export const signingStatusEnvelopeRoute = maybeAuthenticatedProcedure
       });
     }
 
+    const recipientCounts = countSignedRecipients(envelope.recipients);
+
     // Check if envelope is rejected
     if (envelope.status === DocumentStatus.REJECTED) {
       return {
         status: 'REJECTED',
+        ...recipientCounts,
       };
     }
 
     if (envelope.status === DocumentStatus.COMPLETED) {
       return {
         status: 'COMPLETED',
+        ...recipientCounts,
       };
     }
 
@@ -71,10 +76,12 @@ export const signingStatusEnvelopeRoute = maybeAuthenticatedProcedure
     if (isComplete) {
       return {
         status: 'PROCESSING',
+        ...recipientCounts,
       };
     }
 
     return {
       status: 'PENDING',
+      ...recipientCounts,
     };
   });
