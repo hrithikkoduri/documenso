@@ -139,6 +139,9 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
   // Use signing status from query if available, otherwise fall back to document status
   const signingStatus = signingStatusData?.status ?? 'PENDING';
 
+  const signedCount = signingStatusData?.signedCount;
+  const recipientCount = signingStatusData?.recipientCount;
+
   if (!isDocumentAccessValid) {
     return (
       <>
@@ -186,6 +189,14 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
               {recipient.role === RecipientRole.VIEWER && <Trans>Document Viewed</Trans>}
               {recipient.role === RecipientRole.APPROVER && <Trans>Document Approved</Trans>}
             </h2>
+
+            {signedCount !== undefined && recipientCount !== undefined && (
+              <p className="mt-2.5 text-center text-muted-foreground/60 text-sm">
+                <Trans>
+                  {signedCount} of {recipientCount} recipients have signed
+                </Trans>
+              </p>
+            )}
 
             {match({ status: signingStatus, deletedAt: document.deletedAt })
               .with({ status: 'COMPLETED' }, () => (

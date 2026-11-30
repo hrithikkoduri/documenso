@@ -594,6 +594,10 @@ msgstr "{rowCount, plural, one {The CSV contains # row.} other {The CSV contains
 msgid "{selectedCount} selected"
 msgstr "{selectedCount} selected"
 
+#: apps/remix/app/routes/_recipient+/sign.$token+/complete.tsx
+msgid "{signedCount} of {recipientCount} recipients have signed"
+msgstr "{signedCount} of {recipientCount} recipients have signed"
+
 #: packages/email/template-components/template-document-rejected.tsx
 msgid "{signerName} has rejected the document \"{documentName}\"."
 msgstr "{signerName} has rejected the document \"{documentName}\"."
