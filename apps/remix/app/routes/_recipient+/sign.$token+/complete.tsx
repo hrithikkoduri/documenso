@@ -10,6 +10,8 @@ import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-re
 import { getRecipientSignatures } from '@documenso/lib/server-only/recipient/get-recipient-signatures';
 import { getUserByEmail } from '@documenso/lib/server-only/user/get-user-by-email';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { countSignedRecipients } from '@documenso/lib/utils/recipients';
+import { prisma } from '@documenso/prisma';
 import { trpc } from '@documenso/trpc/react';
 import { DocumentShareButton } from '@documenso/ui/components/document/document-share-button';
 import { SigningCard3D } from '@documenso/ui/components/signing-card';
@@ -17,7 +19,7 @@ import { cn } from '@documenso/ui/lib/utils';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
 import { useLingui } from '@lingui/react';
-import { Trans } from '@lingui/react/macro';
+import { Plural, Trans } from '@lingui/react/macro';
 import { DocumentStatus, FieldType, RecipientRole } from '@prisma/client';
 import { CheckCircle2, Clock8, DownloadIcon, Loader2 } from 'lucide-react';
 import { Link } from 'react-router';
@@ -51,14 +53,25 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const branding = await loadRecipientBrandingByTeamId({ teamId: document.teamId });
 
-  const [fields, recipient] = await Promise.all([
+  const [fields, recipient, recipients] = await Promise.all([
     getFieldsForToken({ token }),
     getRecipientByToken({ token }).catch(() => null),
+    prisma.recipient.findMany({
+      where: {
+        envelopeId: document.envelopeId,
+      },
+      select: {
+        role: true,
+        signingStatus: true,
+      },
+    }),
   ]);
 
   if (!recipient) {
     throw new Response('Not Found', { status: 404 });
   }
+
+  const { signedRecipients, totalRecipients } = countSignedRecipients(recipients);
 
   const isDocumentAccessValid = await isRecipientAuthorized({
     type: 'ACCESS',
@@ -71,6 +84,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     return {
       isDocumentAccessValid: false,
       recipientEmail: recipient.email,
+      signedRecipients,
+      totalRecipients,
       branding,
     } as const;
   }
@@ -98,6 +113,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     document,
     recipient,
     returnToHomePath,
+    signedRecipients,
+    totalRecipients,
     branding,
   };
 }
@@ -118,6 +135,8 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
     recipient,
     recipientEmail,
     returnToHomePath,
+    signedRecipients,
+    totalRecipients,
     branding,
   } = loaderData;
 
@@ -129,15 +148,18 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
     {
       refetchInterval: 3000,
       initialData: match(document?.status)
-        .with(DocumentStatus.COMPLETED, () => ({ status: 'COMPLETED' }) as const)
-        .with(DocumentStatus.REJECTED, () => ({ status: 'REJECTED' }) as const)
-        .with(DocumentStatus.PENDING, () => ({ status: 'PENDING' }) as const)
-        .otherwise(() => ({ status: 'PENDING' }) as const),
+        .with(DocumentStatus.COMPLETED, () => ({ status: 'COMPLETED', signedRecipients, totalRecipients }) as const)
+        .with(DocumentStatus.REJECTED, () => ({ status: 'REJECTED', signedRecipients, totalRecipients }) as const)
+        .with(DocumentStatus.PENDING, () => ({ status: 'PENDING', signedRecipients, totalRecipients }) as const)
+        .otherwise(() => ({ status: 'PENDING', signedRecipients, totalRecipients }) as const),
     },
   );
 
   // Use signing status from query if available, otherwise fall back to document status
   const signingStatus = signingStatusData?.status ?? 'PENDING';
+
+  const polledSignedRecipients = signingStatusData?.signedRecipients ?? signedRecipients;
+  const polledTotalRecipients = signingStatusData?.totalRecipients ?? totalRecipients;
 
   if (!isDocumentAccessValid) {
     return (
@@ -186,6 +208,16 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
               {recipient.role === RecipientRole.VIEWER && <Trans>Document Viewed</Trans>}
               {recipient.role === RecipientRole.APPROVER && <Trans>Document Approved</Trans>}
             </h2>
+
+            {polledTotalRecipients > 0 && (
+              <p className="mt-2 text-center font-medium text-muted-foreground/60 text-sm md:text-base">
+                <Plural
+                  value={polledTotalRecipients}
+                  one={<Trans>{polledSignedRecipients} of # recipient has signed</Trans>}
+                  other={<Trans>{polledSignedRecipients} of # recipients have signed</Trans>}
+                />
+              </p>
+            )}
 
             {match({ status: signingStatus, deletedAt: document.deletedAt })
               .with({ status: 'COMPLETED' }, () => (

@@ -17,6 +17,23 @@ export const isCcRecipient = (recipient: Pick<Recipient, 'role'>) => {
 };
 
 /**
+ * How many recipients of a document have acted, out of how many must act.
+ *
+ * CC recipients only receive the finished document, so they are left out of the
+ * total; signers, approvers and viewers all count.
+ */
+export const countSignedRecipients = <T extends Pick<Recipient, 'role' | 'signingStatus'>>(
+  recipients: T[],
+): { signedRecipients: number; totalRecipients: number } => {
+  const countedRecipients = recipients.filter((recipient) => !isCcRecipient(recipient));
+
+  return {
+    signedRecipients: countedRecipients.filter((recipient) => recipient.signingStatus === SigningStatus.SIGNED).length,
+    totalRecipients: countedRecipients.length,
+  };
+};
+
+/**
  * Recipients sharing an explicit signing order form a step and may act in
  * parallel. A recipient without one (legacy rows predating automatic
  * numbering) never shares a step: unordered recipients sort after every

@@ -8,6 +8,8 @@ export const ZSigningStatusEnvelopeRequestSchema = z.object({
 
 export const ZSigningStatusEnvelopeResponseSchema = z.object({
   status: EnvelopeSigningStatus.describe('The current signing status of the envelope'),
+  signedRecipients: z.number().describe('The number of recipients that have signed the envelope'),
+  totalRecipients: z.number().describe('The number of recipients that must sign the envelope'),
 });
 
 export type TSigningStatusEnvelopeRequest = z.infer<typeof ZSigningStatusEnvelopeRequestSchema>;

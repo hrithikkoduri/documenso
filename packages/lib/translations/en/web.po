@@ -535,6 +535,10 @@ msgstr "{maximumEnvelopeItemCount, plural, one {You cannot upload more than # it
 msgid "{organisationClaimCount, plural, one {# Organisation claim} other {# Organisation claims}}"
 msgstr "{organisationClaimCount, plural, one {# Organization claim} other {# Organization claims}}"
 
+#: apps/remix/app/routes/_recipient+/sign.$token+/complete.tsx
+msgid "{polledTotalRecipients, plural, one {{polledSignedRecipients} of # recipient has signed} other {{polledSignedRecipients} of # recipients have signed}}"
+msgstr "{polledTotalRecipients, plural, one {{polledSignedRecipients} of # recipient has signed} other {{polledSignedRecipients} of # recipients have signed}}"
+
 #: apps/remix/app/components/general/direct-template/direct-template-page.tsx
 msgid "{recipientActionVerb} document"
 msgstr "{recipientActionVerb} document"
