@@ -1,7 +1,12 @@
-import { RecipientRole } from '@prisma/client';
+import { RecipientRole, SigningStatus } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
-import { isAssistantLastSigner, normalizeRecipientSigningOrders, sortRecipientsForSigningOrder } from './recipients';
+import {
+  countSignedRecipients,
+  isAssistantLastSigner,
+  normalizeRecipientSigningOrders,
+  sortRecipientsForSigningOrder,
+} from './recipients';
 
 describe('recipient signing order helpers', () => {
   it('sorts CC recipients after ordered active recipients', () => {
@@ -113,5 +118,30 @@ describe('recipient signing order helpers', () => {
         { role: RecipientRole.CC },
       ]),
     ).toBe(false);
+  });
+});
+
+describe('countSignedRecipients', () => {
+  it('excludes copy recipients from both the signed and the total count', () => {
+    const recipients = [
+      { role: RecipientRole.SIGNER, signingStatus: SigningStatus.SIGNED },
+      { role: RecipientRole.SIGNER, signingStatus: SigningStatus.NOT_SIGNED },
+      { role: RecipientRole.CC, signingStatus: SigningStatus.NOT_SIGNED },
+    ];
+
+    expect(countSignedRecipients(recipients)).toEqual({ signedRecipients: 1, totalRecipients: 2 });
+  });
+
+  it('counts approvers and viewers in the total and a signed approver as signed', () => {
+    const recipients = [
+      { role: RecipientRole.APPROVER, signingStatus: SigningStatus.SIGNED },
+      { role: RecipientRole.VIEWER, signingStatus: SigningStatus.NOT_SIGNED },
+    ];
+
+    expect(countSignedRecipients(recipients)).toEqual({ signedRecipients: 1, totalRecipients: 2 });
+  });
+
+  it('returns zeroes for no recipients', () => {
+    expect(countSignedRecipients([])).toEqual({ signedRecipients: 0, totalRecipients: 0 });
   });
 });
