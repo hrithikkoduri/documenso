@@ -1,5 +1,4 @@
 import { getOptionalNonEmbedSession } from '@documenso/auth/server/lib/session/embed-session-restrictions';
-import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import type { DocumentDataVersion } from '@documenso/lib/types/document';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
@@ -10,7 +9,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import type { HonoEnv } from '../../../router';
-import { checkEnvelopeFileAccess } from '../files.helpers';
+import { checkEnvelopeFileAccess, verifyEnvelopeFilePresignToken } from '../files.helpers';
 
 const route = new Hono<HonoEnv>();
 
@@ -41,19 +40,6 @@ route.get(
 
     let userId = session.user?.id;
 
-    // Check presignToken if provided
-    if (presignToken) {
-      const verifiedToken = await verifyEmbeddingPresignToken({
-        token: presignToken,
-      }).catch(() => undefined);
-
-      userId = verifiedToken?.userId;
-    }
-
-    if (!userId) {
-      return c.json({ error: 'Not found' }, 404);
-    }
-
     // Note: We authenticate whether the user can access this in the `getTeamById` below.
     const envelopeItem = await prisma.envelopeItem.findFirst({
       where: {
@@ -66,9 +52,11 @@ route.get(
         envelope: {
           select: {
             id: true,
+            secondaryId: true,
             type: true,
             teamId: true,
             templateType: true,
+            visibility: true,
           },
         },
       },
@@ -78,12 +66,27 @@ route.get(
       return c.json({ error: 'Not found' }, 404);
     }
 
+    if (presignToken) {
+      const verifiedToken = await verifyEnvelopeFilePresignToken({
+        token: presignToken,
+        envelopeId: envelopeItem.envelope.id,
+        secondaryId: envelopeItem.envelope.secondaryId,
+      });
+
+      userId = verifiedToken?.userId;
+    }
+
+    if (!userId) {
+      return c.json({ error: 'Not found' }, 404);
+    }
+
     // Check whether the user has access to the document.
     const hasAccess = await checkEnvelopeFileAccess({
       userId,
       teamId: envelopeItem.envelope.teamId,
       envelopeType: envelopeItem.envelope.type,
       templateType: envelopeItem.envelope.templateType,
+      visibility: envelopeItem.envelope.visibility,
     });
 
     if (!hasAccess) {
