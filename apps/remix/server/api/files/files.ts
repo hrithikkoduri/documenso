@@ -78,6 +78,10 @@ export const filesRoute = new Hono<HonoEnv>()
 
       let userId = session.user?.id;
 
+      if (!userId && !token) {
+        return c.json({ error: 'Unauthorized' }, 401);
+      }
+
       const envelope = await prisma.envelope.findFirst({
         where: {
           id: envelopeId,
@@ -94,22 +98,18 @@ export const filesRoute = new Hono<HonoEnv>()
         },
       });
 
-      if (!envelope) {
-        return c.json({ error: 'Envelope not found' }, 404);
-      }
-
       if (token) {
         const presignToken = await verifyEnvelopeFilePresignToken({
           token,
-          envelopeId: envelope.id,
-          secondaryId: envelope.secondaryId,
+          envelopeId,
+          secondaryId: envelope?.secondaryId,
         });
 
         userId = presignToken?.userId;
       }
 
-      if (!userId) {
-        return c.json({ error: 'Unauthorized' }, 401);
+      if (!envelope || !userId) {
+        return c.json({ error: 'Envelope not found' }, 404);
       }
 
       const [envelopeItem] = envelope.envelopeItems;
@@ -127,7 +127,7 @@ export const filesRoute = new Hono<HonoEnv>()
       });
 
       if (!hasAccess) {
-        return c.json({ error: 'User does not have access to the team that this envelope is associated with' }, 403);
+        return c.json({ error: 'Envelope not found' }, 404);
       }
 
       if (!envelopeItem.documentData) {
