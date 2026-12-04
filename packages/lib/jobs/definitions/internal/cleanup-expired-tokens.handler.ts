@@ -1,3 +1,4 @@
+import { USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER } from '@documenso/lib/constants/email';
 import { prisma } from '@documenso/prisma';
 import { DateTime } from 'luxon';
 
@@ -19,6 +20,7 @@ export const run = async ({ io }: { payload: TCleanupExpiredTokensJobDefinition;
 
   const { count: verificationCount } = await prisma.verificationToken.deleteMany({
     where: {
+      identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER,
       expires: {
         lt: cutoff,
       },
