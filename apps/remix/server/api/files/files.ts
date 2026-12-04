@@ -200,12 +200,7 @@ export const filesRoute = new Hono<HonoEnv>()
         });
 
         if (!hasDownloadAccess) {
-          return c.json(
-            {
-              error: 'User does not have access to the team that this envelope is associated with',
-            },
-            403,
-          );
+          return c.json({ error: 'Envelope not found' }, 404);
         }
 
         if (!envelopeItem.documentData) {

@@ -69,7 +69,7 @@ test.describe('Cross-team document access', () => {
     expect(await snapshot(docB.id)).toEqual(before);
   });
 
-  test('team A presign token is refused the file of a team B document', async ({ request }) => {
+  test('team A unscoped presign token is refused the file of a team B document', async ({ request }) => {
     const { docB, itemB } = await seedTeamBDocument();
     const { user: userA, team: teamA } = await seedUser();
     const apiTokenA = await createTokenForUser(userA.id, teamA.id, 'team-a-presign');
@@ -80,6 +80,19 @@ test.describe('Cross-team document access', () => {
     const res = await request.get(`${fileUrl(docB.id, itemB.id)}?token=${unscoped}`);
     expect(res.status()).toBe(404);
     expect(res.headers()['content-type'] ?? '').not.toContain('application/pdf');
+  });
+
+  test('a presign token scoped to team B document returns its bytes', async ({ request }) => {
+    const { ownerB, teamB, docB, itemB } = await seedTeamBDocument();
+    const apiTokenB = await createTokenForUser(ownerB.id, teamB.id, 'owner-scoped');
+    const { token: scoped } = await createEmbeddingPresignToken({
+      apiToken: apiTokenB,
+      scope: `envelopeId:${docB.id}`,
+    });
+
+    const res = await request.get(`${fileUrl(docB.id, itemB.id)}?token=${scoped}`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('application/pdf');
   });
 
   test('team A session is refused the file and download of a team B document', async ({ page }) => {
