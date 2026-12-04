@@ -17,6 +17,11 @@ export const run = async ({ io }: { payload: TCleanupAuthTokensJobDefinition; io
         },
       },
     }),
+    // The sweep is deliberately by expiry across all identifiers in this table, not just
+    // email verification: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER (packages/lib/constants/email.ts),
+    // 'PASSKEY_CHALLENGE' and ORGANISATION_ACCOUNT_LINK_VERIFICATION_TOKEN_IDENTIFIER
+    // (packages/lib/constants/organisations.ts) are single-use and short-lived, so an expired row
+    // is dead for every reader once it is 7 days past expiry.
     prisma.verificationToken.deleteMany({
       where: {
         expires: {
