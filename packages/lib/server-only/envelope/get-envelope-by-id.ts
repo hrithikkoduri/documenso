@@ -143,6 +143,7 @@ export const getEnvelopeWhereInput = async ({ id, userId, teamId, type }: GetEnv
     // Allow access if they own the document.
     {
       userId,
+      teamId: team.id,
     },
     // Or, if they belong to the team that the document is associated with.
     {
