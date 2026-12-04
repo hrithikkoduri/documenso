@@ -14,7 +14,12 @@ const PasswordInput = React.forwardRef<HTMLInputElement, Omit<InputProps, 'type'
 
   return (
     <div className="relative">
-      <Input type={showPassword ? 'text' : 'password'} className={cn('pr-36', className)} ref={ref} {...props} />
+      <Input
+        type={showPassword ? 'text' : 'password'}
+        className={cn('pr-12 sm:pr-36', className)}
+        ref={ref}
+        {...props}
+      />
 
       <Button
         variant="ghost"
@@ -26,7 +31,9 @@ const PasswordInput = React.forwardRef<HTMLInputElement, Omit<InputProps, 'type'
         onClick={() => setShowPassword((show) => !show)}
       >
         {showPassword ? <EyeOff aria-hidden className="h-4 w-4" /> : <Eye aria-hidden className="h-4 w-4" />}
-        <span aria-hidden>{showPassword ? _(msg`Hide password`) : _(msg`Show password`)}</span>
+        <span aria-hidden className="hidden sm:inline">
+          {showPassword ? _(msg`Hide password`) : _(msg`Show password`)}
+        </span>
       </Button>
     </div>
   );
