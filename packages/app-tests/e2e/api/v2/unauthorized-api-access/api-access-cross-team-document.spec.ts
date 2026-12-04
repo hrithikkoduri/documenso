@@ -124,9 +124,7 @@ test.describe('Cross-team document access', () => {
     expect(file.status()).toBe(404);
     expect(file.headers()['content-type'] ?? '').not.toContain('application/pdf');
 
-    const download = await page.request.get(`${apiV2}/envelope/item/${itemB.id}/download`, {
-      headers: { Authorization: `Bearer ${await createTokenForUser(member.id, teamB.id, 'member-b')}` },
-    });
+    const download = await page.request.get(downloadUrl(docB.id, itemB.id));
     expect(download.status()).toBe(404);
 
     // Owner keeps access to the same document.
