@@ -18,6 +18,9 @@ export const run = async ({ io }: { payload: TCleanupExpiredTokensJobDefinition;
     },
   });
 
+  // Keep the identifier filter. Organisation-account-link tokens and passkey challenges share this
+  // table and are consumed by their own flows, which expect the row to exist (or to fail with their
+  // own error), so only signup confirmation tokens are swept here.
   const { count: verificationCount } = await prisma.verificationToken.deleteMany({
     where: {
       identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER,
