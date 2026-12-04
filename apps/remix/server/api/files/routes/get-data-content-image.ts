@@ -1,5 +1,4 @@
 import { getOptionalNonEmbedSession } from '@documenso/auth/server/lib/session/embed-session-restrictions';
-import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { DataContentType } from '@documenso/lib/types/data-content-meta';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
@@ -10,7 +9,7 @@ import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 
 import type { HonoEnv } from '../../../router';
-import { checkEnvelopeFileAccess } from '../files.helpers';
+import { checkEnvelopeFileAccess, verifyEnvelopeFilePresignToken } from '../files.helpers';
 
 const route = new Hono<HonoEnv>();
 
@@ -36,18 +35,6 @@ route.get(
 
     let userId = session.user?.id;
 
-    if (presignToken) {
-      const verifiedToken = await verifyEmbeddingPresignToken({
-        token: presignToken,
-      }).catch(() => undefined);
-
-      userId = verifiedToken?.userId;
-    }
-
-    if (!userId) {
-      return c.json({ error: 'Not found' }, 404);
-    }
-
     const envelopeContent = await prisma.envelopeContent.findFirst({
       where: {
         envelopeId,
@@ -57,9 +44,12 @@ route.get(
         dataContent: true,
         envelope: {
           select: {
+            id: true,
+            secondaryId: true,
             teamId: true,
             type: true,
             templateType: true,
+            visibility: true,
           },
         },
       },
@@ -71,11 +61,26 @@ route.get(
 
     const { dataContent, envelope } = envelopeContent;
 
+    if (presignToken) {
+      const verifiedToken = await verifyEnvelopeFilePresignToken({
+        token: presignToken,
+        envelopeId: envelope.id,
+        secondaryId: envelope.secondaryId,
+      });
+
+      userId = verifiedToken?.userId;
+    }
+
+    if (!userId) {
+      return c.json({ error: 'Not found' }, 404);
+    }
+
     const hasAccess = await checkEnvelopeFileAccess({
       userId,
       teamId: envelope.teamId,
       envelopeType: envelope.type,
       templateType: envelope.templateType,
+      visibility: envelope.visibility,
     });
 
     if (!hasAccess) {

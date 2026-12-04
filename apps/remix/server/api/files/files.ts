@@ -1,7 +1,6 @@
 import { getOptionalNonEmbedSession } from '@documenso/auth/server/lib/session/embed-session-restrictions';
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
 import { AppError } from '@documenso/lib/errors/app-error';
-import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { prisma } from '@documenso/prisma';
 import { sValidator } from '@hono/standard-validator';
@@ -9,7 +8,12 @@ import type { Prisma } from '@prisma/client';
 import { Hono } from 'hono';
 
 import type { HonoEnv } from '../../router';
-import { checkEnvelopeFileAccess, handleEnvelopeItemFileRequest, resolveFileUploadUserId } from './files.helpers';
+import {
+  checkEnvelopeFileAccess,
+  handleEnvelopeItemFileRequest,
+  resolveFileUploadUserId,
+  verifyEnvelopeFilePresignToken,
+} from './files.helpers';
 import {
   ZGetEnvelopeItemFileDownloadRequestParamsSchema,
   ZGetEnvelopeItemFileRequestParamsSchema,
@@ -74,15 +78,7 @@ export const filesRoute = new Hono<HonoEnv>()
 
       let userId = session.user?.id;
 
-      if (token) {
-        const presignToken = await verifyEmbeddingPresignToken({
-          token,
-        }).catch(() => undefined);
-
-        userId = presignToken?.userId;
-      }
-
-      if (!userId) {
+      if (!userId && !token) {
         return c.json({ error: 'Unauthorized' }, 401);
       }
 
@@ -102,7 +98,17 @@ export const filesRoute = new Hono<HonoEnv>()
         },
       });
 
-      if (!envelope) {
+      if (token) {
+        const presignToken = await verifyEnvelopeFilePresignToken({
+          token,
+          envelopeId,
+          secondaryId: envelope?.secondaryId,
+        });
+
+        userId = presignToken?.userId;
+      }
+
+      if (!envelope || !userId) {
         return c.json({ error: 'Envelope not found' }, 404);
       }
 
@@ -117,10 +123,11 @@ export const filesRoute = new Hono<HonoEnv>()
         teamId: envelope.teamId,
         envelopeType: envelope.type,
         templateType: envelope.templateType,
+        visibility: envelope.visibility,
       });
 
       if (!hasAccess) {
-        return c.json({ error: 'User does not have access to the team that this envelope is associated with' }, 403);
+        return c.json({ error: 'Envelope not found' }, 404);
       }
 
       if (!envelopeItem.documentData) {
@@ -189,15 +196,11 @@ export const filesRoute = new Hono<HonoEnv>()
           teamId: envelope.teamId,
           envelopeType: envelope.type,
           templateType: envelope.templateType,
+          visibility: envelope.visibility,
         });
 
         if (!hasDownloadAccess) {
-          return c.json(
-            {
-              error: 'User does not have access to the team that this envelope is associated with',
-            },
-            403,
-          );
+          return c.json({ error: 'Envelope not found' }, 404);
         }
 
         if (!envelopeItem.documentData) {
