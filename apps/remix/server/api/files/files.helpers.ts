@@ -20,6 +20,7 @@ import {
 } from '@prisma/client';
 import contentDisposition from 'content-disposition';
 import type { Context } from 'hono';
+import { decodeJwt, type JWTPayload } from 'jose';
 import { match } from 'ts-pattern';
 
 import type { HonoEnv } from '../../router';
@@ -286,7 +287,7 @@ export const verifyEnvelopeFilePresignToken = async ({
   token,
   envelopeId,
   secondaryId,
-}: VerifyEnvelopeFilePresignTokenOptions) => {
+}: VerifyEnvelopeFilePresignTokenOptions): Promise<VerifiedPresignToken | undefined> => {
   const legacyMatch = secondaryId ? LEGACY_SCOPE_PATTERN.exec(secondaryId) : null;
 
   const scopes = [`envelopeId:${envelopeId}`];
@@ -297,15 +298,25 @@ export const verifyEnvelopeFilePresignToken = async ({
     scopes.push(kind === 'document' ? `documentId:${number}` : `templateId:${number}`);
   }
 
-  for (const scope of scopes) {
-    const verifiedToken = await verifyEmbeddingPresignToken({ token, scope }).catch(() => undefined);
+  const tokenScope = decodeTokenScope(token);
 
-    if (verifiedToken) {
-      return verifiedToken;
-    }
+  if (!tokenScope || !scopes.includes(tokenScope)) {
+    return undefined;
   }
 
-  return undefined;
+  return await verifyEmbeddingPresignToken({ token, scope: tokenScope }).catch(() => undefined);
+};
+
+type VerifiedPresignToken = Awaited<ReturnType<typeof verifyEmbeddingPresignToken>>;
+
+const decodeTokenScope = (token: string): string | undefined => {
+  try {
+    const { scope } = decodeJwt<JWTPayload>(token);
+
+    return typeof scope === 'string' ? scope : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 type CheckEnvelopeFileAccessOptions = {
