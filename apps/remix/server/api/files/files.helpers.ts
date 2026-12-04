@@ -5,10 +5,12 @@ import { generatePartialSignedPdf } from '@documenso/lib/server-only/pdf/generat
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
+import { canAccessTeamDocument } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 import {
   type DocumentDataType,
   DocumentStatus,
+  type DocumentVisibility,
   type EnvelopeType,
   EnvelopeType as EnvelopeTypeEnum,
   type RecipientRole,
@@ -266,30 +268,73 @@ const handlePendingFileRequest = async ({
   return c.body(pdf);
 };
 
+const LEGACY_SCOPE_PATTERN = /^(document|template)_(\d+)$/;
+
+type VerifyEnvelopeFilePresignTokenOptions = {
+  token: string;
+  envelopeId: string;
+  secondaryId?: string | null;
+};
+
+/**
+ * Verifies a presign token for a single envelope's file.
+ *
+ * A scoped token must match the envelope's own scope or the legacy scope the embed
+ * minted for it (`documentId:N` / `templateId:N`). Unscoped tokens verify as before.
+ */
+export const verifyEnvelopeFilePresignToken = async ({
+  token,
+  envelopeId,
+  secondaryId,
+}: VerifyEnvelopeFilePresignTokenOptions) => {
+  const legacyMatch = secondaryId ? LEGACY_SCOPE_PATTERN.exec(secondaryId) : null;
+
+  const scopes = [`envelopeId:${envelopeId}`];
+
+  if (legacyMatch) {
+    const [, kind, number] = legacyMatch;
+
+    scopes.push(kind === 'document' ? `documentId:${number}` : `templateId:${number}`);
+  }
+
+  for (const scope of scopes) {
+    const verifiedToken = await verifyEmbeddingPresignToken({ token, scope }).catch(() => undefined);
+
+    if (verifiedToken) {
+      return verifiedToken;
+    }
+  }
+
+  return undefined;
+};
+
 type CheckEnvelopeFileAccessOptions = {
   userId: number;
   teamId: number;
   envelopeType: EnvelopeType;
   templateType: TemplateType;
+  visibility: DocumentVisibility;
 };
 
 /**
  * Check whether a user has access to an envelope's file.
  *
- * First checks team membership. If that fails and the envelope is an
- * ORGANISATION template (not a document), falls back to checking whether
- * the user belongs to any team in the same organisation.
+ * Team members get the file when their team role may see the envelope's visibility.
+ * If the user is not a team member and the envelope is an ORGANISATION template
+ * (not a document), falls back to checking whether the user belongs to any team in
+ * the same organisation.
  */
 export const checkEnvelopeFileAccess = async ({
   userId,
   teamId,
   envelopeType,
   templateType,
+  visibility,
 }: CheckEnvelopeFileAccessOptions): Promise<boolean> => {
   const team = await getTeamById({ userId, teamId }).catch(() => null);
 
   if (team) {
-    return true;
+    return canAccessTeamDocument(team.currentTeamRole, visibility);
   }
 
   if (envelopeType === EnvelopeTypeEnum.TEMPLATE && templateType === TemplateTypeEnum.ORGANISATION) {
